@@ -39,7 +39,7 @@ export default function Bills() {
     setForm({ name: '', amount: '', dueDay: '1', category: 'Utilities', autoPay: false, active: true, notes: '', url: '' });
   }
 
-  async function del(id: number) { await db.bills.delete(id); }
+  async function del(id: string) { await db.bills.delete(id); }
   function startEdit(b: Bill) {
     setEditing(b);
     setForm({ name: b.name, amount: String(b.amount), dueDay: String(b.dueDay), category: b.category, autoPay: b.autoPay, active: b.active, notes: b.notes || '', url: b.url || '' });

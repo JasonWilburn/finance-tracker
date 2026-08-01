@@ -36,7 +36,7 @@ export default function Budget() {
     setForm({ name: '', limit: '', color: COLORS[0] });
   }
 
-  async function del(id: number) {
+  async function del(id: string) {
     await db.budgetCategories.delete(id);
   }
 

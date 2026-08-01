@@ -30,7 +30,7 @@ export default function Investments() {
     setForm({ symbol: '', name: '', type: 'etf', shares: '', costBasis: '', currentPrice: '' });
   }
 
-  async function del(id: number) { await db.investments.delete(id); }
+  async function del(id: string) { await db.investments.delete(id); }
 
   function startEdit(inv: Investment) {
     setEditing(inv);

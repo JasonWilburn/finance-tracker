@@ -88,7 +88,7 @@ export default function DebtPlanner() {
     setForm({ name: '', type: 'credit_card', balance: '', interestRate: '', minimumPayment: '', institution: '' });
   }
 
-  async function del(id: number) { await db.debts.delete(id); }
+  async function del(id: string) { await db.debts.delete(id); }
   function startEdit(d: Debt) {
     setEditing(d);
     setForm({ name: d.name, type: d.type, balance: String(d.balance), interestRate: String(d.interestRate), minimumPayment: String(d.minimumPayment), institution: d.institution || '' });

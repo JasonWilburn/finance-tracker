@@ -34,7 +34,7 @@ export default function Transactions() {
     setForm({ date: new Date().toISOString().split('T')[0], description: '', amount: '', type: 'expense', category: 'Groceries', notes: '' });
   }
 
-  async function del(id: number) { await db.transactions.delete(id); }
+  async function del(id: string) { await db.transactions.delete(id); }
 
   async function runAnalysis() {
     setAnalyzing(true);

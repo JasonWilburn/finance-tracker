@@ -29,7 +29,7 @@ export default function Goals() {
     await db.goals.update(goal.id!, { currentAmount: Math.min(goal.targetAmount, goal.currentAmount + amount) });
   }
 
-  async function del(id: number) { await db.goals.delete(id); }
+  async function del(id: string) { await db.goals.delete(id); }
   function startEdit(g: Goal) {
     setEditing(g);
     setForm({ name: g.name, targetAmount: String(g.targetAmount), currentAmount: String(g.currentAmount), targetDate: g.targetDate || '', category: g.category, color: g.color, notes: g.notes || '' });

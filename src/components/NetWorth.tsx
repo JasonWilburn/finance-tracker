@@ -53,7 +53,7 @@ export default function NetWorth() {
     });
   }
 
-  async function del(id: number) { await db.accounts.delete(id); }
+  async function del(id: string) { await db.accounts.delete(id); }
 
   function startEdit(a: Account) {
     setEditing(a);

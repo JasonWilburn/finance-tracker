@@ -33,7 +33,7 @@ export default function Subscriptions() {
     setForm({ name: '', amount: '', billingCycle: 'monthly', nextRenewal: '', category: 'Streaming', color: '#6366f1', active: true });
   }
 
-  async function del(id: number) { await db.subscriptions.delete(id); }
+  async function del(id: string) { await db.subscriptions.delete(id); }
   async function toggle(s: Subscription) { await db.subscriptions.update(s.id!, { active: !s.active }); }
 
   function startEdit(s: Subscription) {

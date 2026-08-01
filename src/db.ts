@@ -1,7 +1,8 @@
 import Dexie, { type Table } from 'dexie';
+import dexieCloud from 'dexie-cloud-addon';
 
 export interface Account {
-  id?: number;
+  id?: string;
   name: string;
   type: 'checking' | 'savings' | 'credit_card' | 'investment' | 'retirement' | 'loan' | 'real_estate' | 'other';
   balance: number;
@@ -11,20 +12,20 @@ export interface Account {
 }
 
 export interface Transaction {
-  id?: number;
+  id?: string;
   date: string;
   description: string;
   amount: number;
   type: 'income' | 'expense' | 'transfer';
   category: string;
-  accountId?: number;
+  accountId?: string;
   notes?: string;
   isRecurring?: boolean;
   tags?: string[];
 }
 
 export interface BudgetCategory {
-  id?: number;
+  id?: string;
   name: string;
   limit: number;
   color: string;
@@ -33,7 +34,7 @@ export interface BudgetCategory {
 }
 
 export interface Subscription {
-  id?: number;
+  id?: string;
   name: string;
   amount: number;
   billingCycle: 'monthly' | 'yearly' | 'weekly' | 'quarterly';
@@ -46,19 +47,19 @@ export interface Subscription {
 }
 
 export interface Investment {
-  id?: number;
+  id?: string;
   symbol: string;
   name: string;
   type: 'stock' | 'etf' | 'mutual_fund' | 'crypto' | 'other';
   shares: number;
   costBasis: number;
   currentPrice: number;
-  accountId?: number;
+  accountId?: string;
   lastUpdated: string;
 }
 
 export interface Bill {
-  id?: number;
+  id?: string;
   name: string;
   amount: number;
   dueDay: number; // day of month
@@ -70,7 +71,7 @@ export interface Bill {
 }
 
 export interface Goal {
-  id?: number;
+  id?: string;
   name: string;
   targetAmount: number;
   currentAmount: number;
@@ -82,7 +83,7 @@ export interface Goal {
 }
 
 export interface Debt {
-  id?: number;
+  id?: string;
   name: string;
   type: 'credit_card' | 'student_loan' | 'car_loan' | 'personal_loan' | 'other';
   balance: number;
@@ -92,7 +93,7 @@ export interface Debt {
 }
 
 export interface NetWorthSnapshot {
-  id?: number;
+  id?: string;
   date: string;
   totalAssets: number;
   totalLiabilities: number;
@@ -100,7 +101,7 @@ export interface NetWorthSnapshot {
 }
 
 export interface IncomeEntry {
-  id?: number;
+  id?: string;
   date: string;
   source: string;
   amount: number;
@@ -121,7 +122,7 @@ export class FinanceDB extends Dexie {
   incomeEntries!: Table<IncomeEntry>;
 
   constructor() {
-    super('FinanceTrackerDB');
+    super('FinanceTrackerDB', { addons: [dexieCloud] });
     this.version(1).stores({
       accounts: '++id, type, name',
       transactions: '++id, date, type, category, accountId',
@@ -133,6 +134,124 @@ export class FinanceDB extends Dexie {
       debts: '++id, type, name',
       netWorthSnapshots: '++id, date',
       incomeEntries: '++id, date, type',
+    });
+
+    // v2-v5: Dexie Cloud requires globally-unique string primary keys, not
+    // per-device auto-increment numbers (two devices could otherwise both
+    // mint a local id=5 and collide on sync). Dexie does not support changing
+    // an existing table's primary key type in place ("++id" -> "@id"), even
+    // under the same table name, so this bridges through temporary tables:
+    // v2 copies every row into a *Tmp table with a freshly-generated string
+    // id (remapping accounts first so transactions'/investments' accountId
+    // foreign keys can follow); v3 deletes the old ++id tables; v4 recreates
+    // them with the @id schema and copies the rows back out of *Tmp; v5
+    // deletes the now-empty *Tmp tables. Every step only adds or removes
+    // whole tables, which Dexie always allows.
+    this.version(2).stores({
+      accountsTmp: '@id, type, name',
+      transactionsTmp: '@id, date, type, category, accountId',
+      budgetCategoriesTmp: '@id, month, name',
+      subscriptionsTmp: '@id, name, nextRenewal, active',
+      investmentsTmp: '@id, symbol, type, accountId',
+      billsTmp: '@id, name, dueDay, active',
+      goalsTmp: '@id, category, name',
+      debtsTmp: '@id, type, name',
+      netWorthSnapshotsTmp: '@id, date',
+      incomeEntriesTmp: '@id, date, type',
+    }).upgrade(async (tx) => {
+      const copyRemap = async (from: string, to: string): Promise<Map<number, string>> => {
+        const rows = await tx.table(from).toArray();
+        const idMap = new Map<number, string>();
+        for (const row of rows) idMap.set(row.id, crypto.randomUUID());
+        for (const row of rows) {
+          const { id, ...rest } = row;
+          await tx.table(to).add({ ...rest, id: idMap.get(id) });
+        }
+        return idMap;
+      };
+
+      const accountIdMap = await copyRemap('accounts', 'accountsTmp');
+      await copyRemap('budgetCategories', 'budgetCategoriesTmp');
+      await copyRemap('subscriptions', 'subscriptionsTmp');
+      await copyRemap('bills', 'billsTmp');
+      await copyRemap('goals', 'goalsTmp');
+      await copyRemap('debts', 'debtsTmp');
+      await copyRemap('netWorthSnapshots', 'netWorthSnapshotsTmp');
+      await copyRemap('incomeEntries', 'incomeEntriesTmp');
+
+      for (const [from, to] of [
+        ['transactions', 'transactionsTmp'],
+        ['investments', 'investmentsTmp'],
+      ]) {
+        const rows = await tx.table(from).toArray();
+        for (const row of rows) {
+          const { id, accountId, ...rest } = row;
+          await tx.table(to).add({
+            ...rest,
+            id: crypto.randomUUID(),
+            accountId: accountId !== undefined ? accountIdMap.get(accountId) : undefined,
+          });
+        }
+      }
+    });
+
+    this.version(3).stores({
+      accounts: null,
+      transactions: null,
+      budgetCategories: null,
+      subscriptions: null,
+      investments: null,
+      bills: null,
+      goals: null,
+      debts: null,
+      netWorthSnapshots: null,
+      incomeEntries: null,
+    });
+
+    this.version(4).stores({
+      accounts: '@id, type, name',
+      transactions: '@id, date, type, category, accountId',
+      budgetCategories: '@id, month, name',
+      subscriptions: '@id, name, nextRenewal, active',
+      investments: '@id, symbol, type, accountId',
+      bills: '@id, name, dueDay, active',
+      goals: '@id, category, name',
+      debts: '@id, type, name',
+      netWorthSnapshots: '@id, date',
+      incomeEntries: '@id, date, type',
+    }).upgrade(async (tx) => {
+      const moveBack = async (tmp: string, final: string) => {
+        const rows = await tx.table(tmp).toArray();
+        if (rows.length) await tx.table(final).bulkAdd(rows);
+      };
+      await moveBack('accountsTmp', 'accounts');
+      await moveBack('transactionsTmp', 'transactions');
+      await moveBack('budgetCategoriesTmp', 'budgetCategories');
+      await moveBack('subscriptionsTmp', 'subscriptions');
+      await moveBack('investmentsTmp', 'investments');
+      await moveBack('billsTmp', 'bills');
+      await moveBack('goalsTmp', 'goals');
+      await moveBack('debtsTmp', 'debts');
+      await moveBack('netWorthSnapshotsTmp', 'netWorthSnapshots');
+      await moveBack('incomeEntriesTmp', 'incomeEntries');
+    });
+
+    this.version(5).stores({
+      accountsTmp: null,
+      transactionsTmp: null,
+      budgetCategoriesTmp: null,
+      subscriptionsTmp: null,
+      investmentsTmp: null,
+      billsTmp: null,
+      goalsTmp: null,
+      debtsTmp: null,
+      netWorthSnapshotsTmp: null,
+      incomeEntriesTmp: null,
+    });
+
+    this.cloud.configure({
+      databaseUrl: 'https://zy70fuuuf.dexie.cloud',
+      requireAuth: true,
     });
   }
 }
