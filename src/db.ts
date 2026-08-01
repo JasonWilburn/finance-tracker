@@ -139,6 +139,64 @@ export class FinanceDB extends Dexie {
 
 export const db = new FinanceDB();
 
+export async function exportData(): Promise<string> {
+  const [accounts, transactions, budgetCategories, subscriptions, investments, bills, goals, debts, netWorthSnapshots, incomeEntries] = await Promise.all([
+    db.accounts.toArray(),
+    db.transactions.toArray(),
+    db.budgetCategories.toArray(),
+    db.subscriptions.toArray(),
+    db.investments.toArray(),
+    db.bills.toArray(),
+    db.goals.toArray(),
+    db.debts.toArray(),
+    db.netWorthSnapshots.toArray(),
+    db.incomeEntries.toArray(),
+  ]);
+  return JSON.stringify(
+    {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      accounts, transactions, budgetCategories, subscriptions, investments,
+      bills, goals, debts, netWorthSnapshots, incomeEntries,
+    },
+    null,
+    2
+  );
+}
+
+export async function importData(json: string) {
+  const data = JSON.parse(json);
+  await db.transaction(
+    'rw',
+    [db.accounts, db.transactions, db.budgetCategories, db.subscriptions, db.investments, db.bills, db.goals, db.debts, db.netWorthSnapshots, db.incomeEntries],
+    async () => {
+      await Promise.all([
+        db.accounts.clear(),
+        db.transactions.clear(),
+        db.budgetCategories.clear(),
+        db.subscriptions.clear(),
+        db.investments.clear(),
+        db.bills.clear(),
+        db.goals.clear(),
+        db.debts.clear(),
+        db.netWorthSnapshots.clear(),
+        db.incomeEntries.clear(),
+      ]);
+      if (data.accounts) await db.accounts.bulkAdd(data.accounts);
+      if (data.transactions) await db.transactions.bulkAdd(data.transactions);
+      if (data.budgetCategories) await db.budgetCategories.bulkAdd(data.budgetCategories);
+      if (data.subscriptions) await db.subscriptions.bulkAdd(data.subscriptions);
+      if (data.investments) await db.investments.bulkAdd(data.investments);
+      if (data.bills) await db.bills.bulkAdd(data.bills);
+      if (data.goals) await db.goals.bulkAdd(data.goals);
+      if (data.debts) await db.debts.bulkAdd(data.debts);
+      if (data.netWorthSnapshots) await db.netWorthSnapshots.bulkAdd(data.netWorthSnapshots);
+      if (data.incomeEntries) await db.incomeEntries.bulkAdd(data.incomeEntries);
+    }
+  );
+  localStorage.setItem('financeOS_skipSeed', '1');
+}
+
 export async function clearAllData() {
   await Promise.all([
     db.accounts.clear(),

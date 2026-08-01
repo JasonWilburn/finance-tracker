@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { db } from '../db';
 import { parseImportFile, dedupeTransactions, type ParsedTransaction, type ParsedInvestment } from '../utils/csvImport';
-import { applyAutoCategories, syncRecurringToSubscriptions } from '../utils/autoAnalyze';
+import { runFullAnalysis, type AnalysisResult } from '../utils/autoAnalyze';
 import { fmt$, fmtDate } from '../utils/format';
 import { Upload, CheckCircle, AlertCircle, X, FileText, Loader } from 'lucide-react';
 
@@ -28,6 +28,7 @@ export default function ImportModal({ onClose, onImported }: Props) {
   const [dupeCount, setDupeCount] = useState(0);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [importedCount, setImportedCount] = useState(0);
+  const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
 
   async function processFile(file: File) {
     setLoading(true);
@@ -99,8 +100,9 @@ export default function ImportModal({ onClose, onImported }: Props) {
         const toAdd = txRows.filter((_, i) => selected.has(i));
         await db.transactions.bulkAdd(toAdd);
         setImportedCount(toAdd.length);
-        await applyAutoCategories();
-        await syncRecurringToSubscriptions();
+        const month = new Date().toISOString().slice(0, 7);
+        const result = await runFullAnalysis(month);
+        setAnalysis(result);
       } else {
         const toAdd = invRows.filter((_, i) => selected.has(i));
         // Upsert by symbol: update if exists, add if not
@@ -317,14 +319,35 @@ export default function ImportModal({ onClose, onImported }: Props) {
 
           {/* STEP: DONE */}
           {step === 'done' && (
-            <div className="p-12 text-center space-y-4">
+            <div className="p-10 text-center space-y-6">
               <CheckCircle size={48} className="mx-auto text-emerald-400"/>
-              <div className="text-xl font-bold text-gray-100">Import complete!</div>
-              <div className="text-gray-400">
-                Successfully imported <span className="text-emerald-400 font-semibold">{importedCount}</span> {kind === 'transactions' ? 'transactions' : 'holdings'} from {institution}.
+              <div>
+                <div className="text-xl font-bold text-gray-100 mb-1">Import complete!</div>
+                <div className="text-gray-400 text-sm">
+                  {importedCount} {kind === 'transactions' ? 'transactions' : 'holdings'} imported from {institution}
+                  {dupeCount > 0 && ` · ${dupeCount} duplicate${dupeCount !== 1 ? 's' : ''} skipped`}
+                </div>
               </div>
-              {dupeCount > 0 && (
-                <div className="text-sm text-gray-500">{dupeCount} duplicate{dupeCount !== 1 ? 's' : ''} were skipped.</div>
+              {analysis && kind === 'transactions' && (
+                <div className="grid grid-cols-3 gap-3 max-w-sm mx-auto">
+                  <div className="bg-gray-800/60 rounded-xl p-3">
+                    <div className="text-2xl font-bold text-emerald-400">{analysis.categorized}</div>
+                    <div className="text-xs text-gray-400 mt-0.5">transactions categorized</div>
+                  </div>
+                  <div className="bg-gray-800/60 rounded-xl p-3">
+                    <div className="text-2xl font-bold text-purple-400">{analysis.subscriptionsAdded}</div>
+                    <div className="text-xs text-gray-400 mt-0.5">subscriptions detected</div>
+                  </div>
+                  <div className="bg-gray-800/60 rounded-xl p-3">
+                    <div className="text-2xl font-bold text-blue-400">{analysis.budgetCategoriesAdded}</div>
+                    <div className="text-xs text-gray-400 mt-0.5">budget categories created</div>
+                  </div>
+                </div>
+              )}
+              {analysis && kind === 'transactions' && (analysis.subscriptionsAdded > 0 || analysis.budgetCategoriesAdded > 0) && (
+                <div className="text-xs text-gray-500">
+                  Check the <span className="text-purple-400">Subscriptions</span> and <span className="text-blue-400">Budget</span> tabs to review what was detected.
+                </div>
               )}
             </div>
           )}
@@ -358,7 +381,7 @@ export default function ImportModal({ onClose, onImported }: Props) {
           )}
           {step === 'done' && (
             <div className="flex gap-3 ml-auto">
-              <button onClick={() => { setStep('drop'); setTxRows([]); setInvRows([]); setDupeCount(0); setError(''); }} className="btn-secondary">
+              <button onClick={() => { setStep('drop'); setTxRows([]); setInvRows([]); setDupeCount(0); setError(''); setAnalysis(null); }} className="btn-secondary">
                 Import another file
               </button>
               <button onClick={onClose} className="btn-primary">Done</button>

@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { seedDemoData, clearAllData } from './db';
+import { useRef, useState, useEffect } from 'react';
+import { seedDemoData, clearAllData, exportData, importData } from './db';
 import Dashboard from './components/Dashboard';
 import Budget from './components/Budget';
 import NetWorth from './components/NetWorth';
@@ -14,7 +14,7 @@ import HealthScore from './components/HealthScore';
 import {
   LayoutDashboard, PiggyBank, TrendingUp, Receipt,
   RefreshCw, BarChart3, Bell, Target, CreditCard,
-  ArrowLeftRight, Activity, ChevronLeft, ChevronRight, Trash2
+  ArrowLeftRight, Activity, ChevronLeft, ChevronRight, Trash2, Download, Upload
 } from 'lucide-react';
 
 const NAV = [
@@ -50,6 +50,29 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [ready, setReady] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const importInputRef = useRef<HTMLInputElement>(null);
+
+  async function handleExport() {
+    const json = await exportData();
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `finance-tracker-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    if (confirm('This will replace all current data. Continue?')) {
+      await importData(text);
+      window.location.reload();
+    }
+    e.target.value = '';
+  }
 
   async function handleClearAll() {
     await clearAllData();
@@ -114,6 +137,23 @@ export default function App() {
               <div>All data stored locally</div>
             </div>
           )}
+          <input ref={importInputRef} type="file" accept=".json" className="hidden" onChange={handleImportFile} />
+          <button
+            onClick={handleExport}
+            title="Export data as JSON"
+            className={`flex items-center gap-2 text-xs text-gray-400 hover:text-gray-200 transition-colors rounded-lg px-2 py-1.5 hover:bg-gray-800 w-full ${!sidebarOpen ? 'justify-center' : ''}`}
+          >
+            <Download size={13}/>
+            {sidebarOpen && 'Export data'}
+          </button>
+          <button
+            onClick={() => importInputRef.current?.click()}
+            title="Import data from JSON"
+            className={`flex items-center gap-2 text-xs text-gray-400 hover:text-gray-200 transition-colors rounded-lg px-2 py-1.5 hover:bg-gray-800 w-full ${!sidebarOpen ? 'justify-center' : ''}`}
+          >
+            <Upload size={13}/>
+            {sidebarOpen && 'Import data'}
+          </button>
           <button
             onClick={() => setConfirmClear(true)}
             title="Clear all data"

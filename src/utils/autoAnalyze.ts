@@ -217,3 +217,101 @@ export async function syncRecurringToSubscriptions(): Promise<number> {
   }
   return added;
 }
+
+// ── Detect known subscriptions from single transactions ───────────────────────
+// Adds subscription entries for known merchants even with only 1 occurrence.
+
+export async function syncKnownSubscriptions(): Promise<number> {
+  const transactions = await db.transactions.where('type').equals('expense').toArray();
+  const existing = await db.subscriptions.toArray();
+  const existingNames = new Set(existing.map(s => normalizeMerchant(s.name)));
+
+  // Collect best (most recent) transaction per known-subscription merchant
+  const seen = new Map<string, Transaction>();
+  for (const t of transactions) {
+    if (!isLikelySubscription(t.description)) continue;
+    const key = normalizeMerchant(t.description);
+    const prev = seen.get(key);
+    if (!prev || t.date > prev.date) seen.set(key, t);
+  }
+
+  let added = 0;
+  for (const [key, t] of seen) {
+    if (existingNames.has(key)) continue;
+    const nextMonth = new Date(t.date + 'T00:00:00');
+    nextMonth.setMonth(nextMonth.getMonth() + 1);
+    await db.subscriptions.add({
+      name: t.description,
+      amount: parseFloat(Math.abs(t.amount).toFixed(2)),
+      billingCycle: 'monthly',
+      nextRenewal: nextMonth.toISOString().split('T')[0],
+      category: autoCategorize(t.description) || 'Subscriptions',
+      active: true,
+      color: '#6366f1',
+    });
+    added++;
+  }
+  return added;
+}
+
+// ── Auto-populate budget categories for a given month ────────────────────────
+// Creates budget entries based on actual spending from imported transactions.
+
+const CATEGORY_COLORS: Record<string, string> = {
+  Groceries: '#10b981', Dining: '#f59e0b', Housing: '#6366f1',
+  Transportation: '#3b82f6', Subscriptions: '#8b5cf6', Health: '#ec4899',
+  Shopping: '#ef4444', Utilities: '#14b8a6', Entertainment: '#f97316',
+  Travel: '#06b6d4', Education: '#84cc16', Other: '#6b7280',
+};
+
+export async function autoPopulateBudget(month: string): Promise<number> {
+  const transactions = await db.transactions
+    .where('date').startsWith(month)
+    .toArray();
+
+  const spending = new Map<string, number>();
+  for (const t of transactions) {
+    if (t.type !== 'expense') continue;
+    const cat = t.category || 'Other';
+    spending.set(cat, (spending.get(cat) || 0) + Math.abs(t.amount));
+  }
+
+  const existing = await db.budgetCategories.where('month').equals(month).toArray();
+  const existingCats = new Set(existing.map(b => b.name));
+
+  let added = 0;
+  for (const [cat, spent] of spending) {
+    if (existingCats.has(cat)) continue;
+    // Set budget limit to 10% above actual spending as a starting suggestion
+    await db.budgetCategories.add({
+      name: cat,
+      limit: parseFloat((spent * 1.1).toFixed(0)),
+      color: CATEGORY_COLORS[cat] || '#6b7280',
+      month,
+    });
+    added++;
+  }
+  return added;
+}
+
+// ── Run full analysis after import ────────────────────────────────────────────
+
+export interface AnalysisResult {
+  categorized: number;
+  subscriptionsAdded: number;
+  budgetCategoriesAdded: number;
+}
+
+export async function runFullAnalysis(month: string): Promise<AnalysisResult> {
+  const [categorized, fromRecurring, fromKnown, budgetCategoriesAdded] = await Promise.all([
+    applyAutoCategories(),
+    syncRecurringToSubscriptions(),
+    syncKnownSubscriptions(),
+    autoPopulateBudget(month),
+  ]);
+  return {
+    categorized,
+    subscriptionsAdded: fromRecurring + fromKnown,
+    budgetCategoriesAdded,
+  };
+}
