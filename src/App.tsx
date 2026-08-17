@@ -14,7 +14,7 @@ import HealthScore from './components/HealthScore';
 import {
   LayoutDashboard, PiggyBank, TrendingUp, Receipt,
   RefreshCw, BarChart3, Bell, Target, CreditCard,
-  ArrowLeftRight, Activity, ChevronLeft, ChevronRight, Trash2, Download, Upload
+  ArrowLeftRight, Activity, ChevronLeft, ChevronRight, Trash2, Download, Upload, Menu, X
 } from 'lucide-react';
 
 const NAV = [
@@ -48,9 +48,17 @@ const PAGES: Record<string, React.ComponentType> = {
 export default function App() {
   const [page, setPage] = useState('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [ready, setReady] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const importInputRef = useRef<HTMLInputElement>(null);
+  /** On mobile the drawer is either fully open or fully hidden — the desktop collapse state doesn't apply. */
+  const showLabels = mobileNavOpen || sidebarOpen;
+
+  function navigate(id: string) {
+    setPage(id);
+    setMobileNavOpen(false);
+  }
 
   async function handleExport() {
     const json = await exportData();
@@ -97,10 +105,13 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen bg-gray-950">
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-30 bg-black/50 md:hidden" onClick={() => setMobileNavOpen(false)} />
+      )}
       {/* Sidebar */}
-      <aside className={`${sidebarOpen ? 'w-56' : 'w-16'} flex-shrink-0 bg-gray-900 border-r border-gray-800 flex flex-col transition-all duration-200 sticky top-0 h-screen`}>
-        <div className={`flex items-center ${sidebarOpen ? 'justify-between px-4' : 'justify-center px-2'} h-16 border-b border-gray-800 flex-shrink-0`}>
-          {sidebarOpen && (
+      <aside className={`fixed md:sticky inset-y-0 left-0 md:top-0 z-40 w-56 ${sidebarOpen ? 'md:w-56' : 'md:w-16'} flex-shrink-0 bg-gray-900 border-r border-gray-800 flex flex-col transition-transform md:transition-[width] duration-200 h-screen ${mobileNavOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0`}>
+        <div className={`flex items-center ${showLabels ? 'justify-between px-4' : 'justify-center px-2'} h-16 border-b border-gray-800 flex-shrink-0`}>
+          {showLabels && (
             <div className="flex items-center gap-2">
               <div className="w-7 h-7 rounded-lg bg-emerald-600 flex items-center justify-center">
                 <TrendingUp size={14} className="text-white"/>
@@ -108,8 +119,11 @@ export default function App() {
               <span className="font-bold text-gray-100 text-sm">FinanceOS</span>
             </div>
           )}
-          <button onClick={() => setSidebarOpen(!sidebarOpen)} className="p-1.5 text-gray-500 hover:text-gray-300 transition-colors rounded-lg hover:bg-gray-800">
+          <button onClick={() => setSidebarOpen(!sidebarOpen)} className="hidden md:block p-1.5 text-gray-500 hover:text-gray-300 transition-colors rounded-lg hover:bg-gray-800">
             {sidebarOpen ? <ChevronLeft size={16}/> : <ChevronRight size={16}/>}
+          </button>
+          <button onClick={() => setMobileNavOpen(false)} className="md:hidden p-1.5 text-gray-500 hover:text-gray-300 transition-colors rounded-lg hover:bg-gray-800">
+            <X size={18}/>
           </button>
         </div>
 
@@ -118,20 +132,20 @@ export default function App() {
             const Icon = item.icon;
             const active = page === item.id;
             return (
-              <button key={item.id} onClick={() => setPage(item.id)}
-                title={!sidebarOpen ? item.label : undefined}
+              <button key={item.id} onClick={() => navigate(item.id)}
+                title={!showLabels ? item.label : undefined}
                 className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-lg text-sm transition-colors
                   ${active ? 'bg-emerald-900/40 text-emerald-400' : 'text-gray-400 hover:text-gray-200 hover:bg-gray-800'}
-                  ${!sidebarOpen ? 'justify-center' : ''}`}>
+                  ${!showLabels ? 'justify-center' : ''}`}>
                 <Icon size={17} className="flex-shrink-0"/>
-                {sidebarOpen && <span className="truncate">{item.label}</span>}
+                {showLabels && <span className="truncate">{item.label}</span>}
               </button>
             );
           })}
         </nav>
 
-        <div className={`border-t border-gray-800 p-3 flex-shrink-0 space-y-2 ${!sidebarOpen ? 'flex flex-col items-center' : ''}`}>
-          {sidebarOpen && (
+        <div className={`border-t border-gray-800 p-3 flex-shrink-0 space-y-2 ${!showLabels ? 'flex flex-col items-center' : ''}`}>
+          {showLabels && (
             <div className="text-xs text-gray-600">
               <div className="font-medium text-gray-500">FinanceOS</div>
               <div>All data stored locally</div>
@@ -141,33 +155,41 @@ export default function App() {
           <button
             onClick={handleExport}
             title="Export data as JSON"
-            className={`flex items-center gap-2 text-xs text-gray-400 hover:text-gray-200 transition-colors rounded-lg px-2 py-1.5 hover:bg-gray-800 w-full ${!sidebarOpen ? 'justify-center' : ''}`}
+            className={`flex items-center gap-2 text-xs text-gray-400 hover:text-gray-200 transition-colors rounded-lg px-2 py-1.5 hover:bg-gray-800 w-full ${!showLabels ? 'justify-center' : ''}`}
           >
             <Download size={13}/>
-            {sidebarOpen && 'Export data'}
+            {showLabels && 'Export data'}
           </button>
           <button
             onClick={() => importInputRef.current?.click()}
             title="Import data from JSON"
-            className={`flex items-center gap-2 text-xs text-gray-400 hover:text-gray-200 transition-colors rounded-lg px-2 py-1.5 hover:bg-gray-800 w-full ${!sidebarOpen ? 'justify-center' : ''}`}
+            className={`flex items-center gap-2 text-xs text-gray-400 hover:text-gray-200 transition-colors rounded-lg px-2 py-1.5 hover:bg-gray-800 w-full ${!showLabels ? 'justify-center' : ''}`}
           >
             <Upload size={13}/>
-            {sidebarOpen && 'Import data'}
+            {showLabels && 'Import data'}
           </button>
           <button
             onClick={() => setConfirmClear(true)}
             title="Clear all data"
-            className={`flex items-center gap-2 text-xs text-red-500/60 hover:text-red-400 transition-colors rounded-lg px-2 py-1.5 hover:bg-red-950/30 w-full ${!sidebarOpen ? 'justify-center' : ''}`}
+            className={`flex items-center gap-2 text-xs text-red-500/60 hover:text-red-400 transition-colors rounded-lg px-2 py-1.5 hover:bg-red-950/30 w-full ${!showLabels ? 'justify-center' : ''}`}
           >
             <Trash2 size={13}/>
-            {sidebarOpen && 'Clear all data'}
+            {showLabels && 'Clear all data'}
           </button>
         </div>
       </aside>
 
       {/* Main content */}
       <main className="flex-1 overflow-auto">
-        <div className="max-w-6xl mx-auto p-6">
+        {!mobileNavOpen && (
+          <button
+            onClick={() => setMobileNavOpen(true)}
+            className="md:hidden fixed top-3 left-3 z-20 w-10 h-10 rounded-lg bg-gray-900 border border-gray-800 text-gray-300 flex items-center justify-center shadow-lg"
+          >
+            <Menu size={18}/>
+          </button>
+        )}
+        <div className="max-w-6xl mx-auto p-6 pt-16 md:pt-6">
           <CurrentPage/>
         </div>
       </main>

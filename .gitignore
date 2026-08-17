@@ -24,3 +24,7 @@ dist-ssr
 *.sw?
 
 .vercel
+
+# Dexie Cloud auth — private key + connection info, never shared
+dexie-cloud.json
+dexie-cloud.key
