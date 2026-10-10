@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect } from 'react';
-import { seedDemoData, clearAllData, exportData, importData } from './db';
+import { db, clearAllData, exportData, importData } from './db';
 import Dashboard from './components/Dashboard';
 import Budget from './components/Budget';
 import NetWorth from './components/NetWorth';
@@ -89,7 +89,7 @@ export default function App() {
   }
 
   useEffect(() => {
-    seedDemoData().then(() => setReady(true));
+    db.open().then(() => setReady(true));
   }, []);
 
   if (!ready) return (
