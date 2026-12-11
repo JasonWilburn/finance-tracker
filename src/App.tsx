@@ -11,10 +11,11 @@ import Goals from './components/Goals';
 import DebtPlanner from './components/DebtPlanner';
 import CashFlow from './components/CashFlow';
 import HealthScore from './components/HealthScore';
+import CreditCards from './components/CreditCards';
 import {
   LayoutDashboard, PiggyBank, TrendingUp, Receipt,
   RefreshCw, BarChart3, Bell, Target, CreditCard,
-  ArrowLeftRight, Activity, ChevronLeft, ChevronRight, Trash2, Download, Upload, Menu, X
+  ArrowLeftRight, Activity, Wallet, ChevronLeft, ChevronRight, Trash2, Download, Upload, Menu, X
 } from 'lucide-react';
 
 const NAV = [
@@ -24,6 +25,7 @@ const NAV = [
   { id: 'budget', label: 'Budget', icon: PiggyBank },
   { id: 'networth', label: 'Net Worth', icon: TrendingUp },
   { id: 'investments', label: 'Investments', icon: BarChart3 },
+  { id: 'cards', label: 'Credit Cards', icon: Wallet },
   { id: 'subscriptions', label: 'Subscriptions', icon: RefreshCw },
   { id: 'bills', label: 'Bills', icon: Bell },
   { id: 'goals', label: 'Goals', icon: Target },
@@ -38,6 +40,7 @@ const PAGES: Record<string, React.ComponentType> = {
   transactions: Transactions,
   subscriptions: Subscriptions,
   investments: Investments,
+  cards: CreditCards,
   bills: Bills,
   goals: Goals,
   debt: DebtPlanner,
