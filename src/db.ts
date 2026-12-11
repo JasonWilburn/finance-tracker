@@ -9,7 +9,21 @@ export interface Account {
   institution?: string;
   lastUpdated: string;
   notes?: string;
+  // Credit-card-only fields (not indexed, so no schema change is needed).
+  cardProgram?: CardProgram;
+  last4?: string;
+  creditLimit?: number;
+  rewardsBalance?: number;
+  paymentDueDate?: string; // YYYY-MM-DD
+  autopay?: boolean;
+  authorizedUser?: boolean;
+  flatRate?: number; // % back on everything, for cardProgram 'flat'
+  bonusActivatedQuarter?: string; // e.g. "2027-Q1" — rotating 5% categories activated
+  bonusSpendQuarter?: string;
+  bonusSpend?: number; // spent in rotating 5% categories during bonusSpendQuarter
 }
+
+export type CardProgram = 'discover_it' | 'savor' | 'robinhood_gold' | 'amex_platinum' | 'flat';
 
 export interface Transaction {
   id?: string;
